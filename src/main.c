@@ -17,14 +17,7 @@ int main(void) {
     strcpy(heap2, str2);
     printf("(test output) %s\n", heap2);
 
-    char str3[] = "i hate dynamic typing";
-    char* heap3 = (char*)scallop(sizeof(str3));
-    strcpy(heap3, str3);
-    printf("(test output) %s\n", heap3);
-
     three(heap2);
-
-    print_header_list();
 
     char str4[] = "is mayonnaise an instrument?";
     char* heap4 = (char*)scallop(sizeof(str4));
@@ -33,16 +26,34 @@ int main(void) {
 
     three(heap1);
     print_header_list();
-    three(heap3);
-    print_header_list();
-    three(heap4);
-    print_header_list();
 
     char str5[] = "if i forget to type \\n in printf ONE MORE TIME...";
     char* heap5 = (char*)scallop(sizeof(str5));
     strcpy(heap5, str5);
     printf("(test output) %s\n", heap5);
+
+    char str6[] = "if i forget to type \\n in printf ONE MORE TIME...";
+    char* heap6 = (char*)scallop(sizeof(str6));
+    strcpy(heap6, str6);
+    printf("(test output) %s\n", heap6);
+
+    char str3[] = "i hate dynamic typing";
+    char* heap3 = (char*)scallop(sizeof(str3));
+    strcpy(heap3, str3);
+    printf("(test output) %s\n", heap3);
+
     three(heap5);
+    three(heap6);
+    print_header_list();
+
+    char str7[] = "Has you ever been so far?  What gone but when with out of the then? I uhhhhhhhhhhhh.....";
+    char* heap7 = (char*)scallop(sizeof(str7));
+    strcpy(heap7, str7);
+    printf("(test output) %s\n", heap7);
+
+    three(heap3);
+    three(heap4);
+    three(heap7);
 
     print_header_list();
     return 0;

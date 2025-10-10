@@ -4,11 +4,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <valgrind/valgrind.h>
 
 // Global variables
 header_t *head = NULL, *tail = NULL;
 
-// This code is original
 #define TRUE_SIZE(size) size + sizeof(header_t)
 #define EFFECTIVE_SIZE(effective_size) effective_size - sizeof(header_t)
 
@@ -42,7 +42,9 @@ void* scallop(size_t size) {
         header_t* free_block = find_free_block(size);
         if (free_block) {
             free_block->s.is_free = false;
-            return (void*)(free_block + 1);
+            void* addr = (void*)(free_block + 1);
+            VALGRIND_MALLOCLIKE_BLOCK(addr, free_block->s.size, 0, 0);
+            return addr;
         }
 
         header_t* new_block = (header_t*)sbrk(TRUE_SIZE(size));
@@ -62,7 +64,9 @@ void* scallop(size_t size) {
         printf("(sys) Successfully created a new block with size %d @%p\n",
                (int)(TRUE_SIZE(size)), (void*)new_block);
         clear();
-        return (void*)(new_block + 1);
+        void* addr = (void*)(new_block + 1);
+        VALGRIND_MALLOCLIKE_BLOCK(addr, new_block->s.size, 0, 0);
+        return addr;
     } else {
         head = (header_t*)sbrk(TRUE_SIZE(size));
         if (!head) {
@@ -81,7 +85,10 @@ void* scallop(size_t size) {
         printf("(sys) Successfully allocated first block with size %d @%p\n",
                (int)(TRUE_SIZE(size)), (void*)new_scallop);
         clear();
-        return (void*)(new_scallop + 1);
+
+        void* addr = (void*)(new_scallop + 1);
+        VALGRIND_MALLOCLIKE_BLOCK(addr, new_scallop->s.size, 0, 0);
+        return addr;
     }
 }
 
@@ -96,6 +103,22 @@ static header_t* find_free_block(size_t size) {
             return NULL;
         }
         blk = blk->s.next;
+        // FIXME: account for when head and next block are free
+        // Coalesce adjacent free blocks
+        if (blk && blk->s.next && blk->s.next->s.is_free &&
+            ((EFFECTIVE_SIZE(blk->s.next->s.size) + blk->s.size) >= size)) {
+            header_t* next_blk = blk->s.next;
+            blk->s.next = next_blk->s.next;
+            blk->s.is_free = false;
+            unsigned int old_size = blk->s.size;
+            blk->s.size = blk->s.size + next_blk->s.size;
+            fg_bright_red();
+            printf("(sys) Coalescing %p with size %d and %p with size %d into "
+                   "a new block with size %d\n",
+                   blk, (int)old_size, next_blk, (int)next_blk->s.size, (int)blk->s.size);
+            clear();
+            return blk;
+        }
         free_block_index++;
     }
 
@@ -107,6 +130,8 @@ static header_t* find_free_block(size_t size) {
 }
 
 void three(void* ptr) {
+    VALGRIND_FREELIKE_BLOCK(ptr, 0);
+
     fg_bright_red();
     printf("(sys) Called three(%p)\n", ptr);
     clear();
@@ -129,7 +154,7 @@ void three(void* ptr) {
         if (sbrk(-header->s.size) != (void*)(-1)) {
             fg_bright_red();
             printf("(sys) Successfully freed %d bytes of memory from %s%p\n",
-                   (int)blk_size, is_head ? "header@" : "",(void*)header);
+                   (int)blk_size, is_head ? "header@" : "", (void*)header);
             clear();
             if (is_head) {
                 head = NULL;

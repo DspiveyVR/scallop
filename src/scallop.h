@@ -1,7 +1,7 @@
 #ifndef SCALLOP_H
 #define SCALLOP_H
 #include <stdlib.h>
-// This code is taken directly from the article
+// The header datatype is the only thing copied directly from the article
 typedef char ALIGN[16];
 
 union header {
