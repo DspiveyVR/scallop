@@ -1,60 +1,122 @@
-#include "scallop.h"
+#include <dlfcn.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
+typedef void (*run_fn_t)(void);
+extern char** environ;
+
+void compile(void);
+
 int main(void) {
-    char str1[] = "the quick brown fox jumps over the uhhh... idk i forgot";
-    printf("(control test) %s\n", str1);
+    char command = 0;
 
-    char* heap1 = (char*)scallop(sizeof(str1));
-    strcpy(heap1, str1);
-    printf("(test output) %s\n", heap1);
+    printf("C IS A SCRIPTING LANGUAGE :)\n");
+    while (1) {
+        switch (command) {
+        case 0:
+            printf("> ");
+            command = getchar();
+            getchar();
+            break;
+        case 'r': {
+            pid_t pid = fork();
+            int status;
 
-    char str2[] = "if Java has garbage collection, then why doesn't it just "
-                  "collect itself?  (jk Java hate is just a bandwagon)";
-    char* heap2 = (char*)scallop(sizeof(str2));
-    strcpy(heap2, str2);
-    printf("(test output) %s\n", heap2);
+            if (pid < 0) { // error
+                perror("fork failed");
+                return 1;
+            } else if (pid == 0) { // child
+                printf("calling clang in child process\n");
+                compile();
+            } else { // parent
+                if (waitpid(pid, &status, 0) == -1) {
+                    perror("waitpid failed");
+                    return 1;
+                }
 
-    three(heap2);
+                if (WIFEXITED(status)) {
+                    printf("Child exited with status %d\n",
+                           WEXITSTATUS(status));
 
-    char str4[] = "is mayonnaise an instrument?";
-    char* heap4 = (char*)scallop(sizeof(str4));
-    strcpy(heap4, str4);
-    printf("(test output) %s\n", heap4);
+                    void* handle;
+                    run_fn_t run;
+                    char* error = "";
 
-    three(heap1);
-    print_header_list();
+                    const char* home = getenv("HOME");
+                    char lib[100] = "";
+                    sprintf(lib, "%s/Programming/scallop/build/bin/libinput.so",
+                            home);
 
-    char str5[] = "if i forget to type \\n in printf ONE MORE TIME...";
-    char* heap5 = (char*)scallop(sizeof(str5));
-    strcpy(heap5, str5);
-    printf("(test output) %s\n", heap5);
+                    handle = dlopen(lib, RTLD_LAZY);
+                    if (!handle) {
+                        fprintf(stderr, "dlopen failed: %s\n", dlerror());
+                        exit(1);
+                    }
 
-    char str6[] = "if i forget to type \\n in printf ONE MORE TIME...";
-    char* heap6 = (char*)scallop(sizeof(str6));
-    strcpy(heap6, str6);
-    printf("(test output) %s\n", heap6);
+                    // Clear any existing error conditions
+                    dlerror();
 
-    char str3[] = "i hate dynamic typing";
-    char* heap3 = (char*)scallop(sizeof(str3));
-    strcpy(heap3, str3);
-    printf("(test output) %s\n", heap3);
+                    run = (run_fn_t)dlsym(handle, "run");
 
-    three(heap5);
-    three(heap6);
-    print_header_list();
+                    if ((error = dlerror()) != NULL) {
+                        fprintf(stderr, "dlsym failed: %s\n", error);
+                        dlclose(handle);
+                        exit(1);
+                    }
 
-    char str7[] = "Has you ever been so far?  What gone but when with out of the then? I uhhhhhhhhhhhh.....";
-    char* heap7 = (char*)scallop(sizeof(str7));
-    strcpy(heap7, str7);
-    printf("(test output) %s\n", heap7);
+                    (*run)();
+                    dlclose(handle);
+                    printf("Library unloaded successfully.\n");
 
-    three(heap3);
-    three(heap4);
-    three(heap7);
+                    command = 0;
+                } else {
+                    printf("Child terminated abnormally.\n");
+                }
+            }
+        } break;
+        case 'q':
+            return 0;
+            break;
+        default:
+            printf("Invalid command %d\n", command);
+            command = 0;
+            break;
+        }
+    }
 
-    print_header_list();
     return 0;
+}
+
+void compile(void) {
+    char* home = getenv("HOME");
+    char* compiler = "/usr/bin/clang";
+    char src[100] = "";
+    sprintf(src, "%s/Programming/scallop/src/input.c", home);
+    char out[100] = "";
+    sprintf(out, "%s/Programming/scallop/build/bin/libinput.so", home);
+    // char libL[100] = "";
+    // sprintf(libL, "-L%s/Programming/scallop/build/bin", home);
+    // char lib[100] = "";
+    // sprintf(lib, "%s/Programming/scallop/build/bin", home);
+
+    // execve(compiler,
+    //        (const char[]){compiler, "-shared", "-fPIC", src, "-o", out, libL,
+    //                       "-libscallop", "-Wl,-rpath", lib, NULL},
+    //        environ);
+
+    char* const argv[] = {(char* const)compiler,
+                          (char* const)"-shared",
+                          (char* const)"-fPIC",
+                          (char* const)src,
+                          (char* const)"-o",
+                          (char* const)out,
+                          NULL};
+    execve(compiler, argv, environ);
+
+    perror("execve failed");
+    exit(1);
+    return;
 }

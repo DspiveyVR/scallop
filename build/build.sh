@@ -1,7 +1,5 @@
+clang -Wall -shared -fPIC $HOME/Programming/scallop/src/scallop.c -o $HOME/Programming/scallop/build/bin/libscallop.so
 clang -Wall -c -gdwarf-4 -g -O0 ../src/main.c
-clang -Wall -c -gdwarf-4 -g -O0 ../src/scallop.c
-
-clang main.o scallop.o -Wall -gdwarf-4 -g -O0 -o bin/scallop_test
+clang main.o -Wall -gdwarf-4 -g -O0 -o bin/cscript -L$HOME/Programming/scallop/build/bin -lscallop -ldl -Wl,-rpath,$HOME/Programming/scallop/build/bin
 
 rm main.o
-rm scallop.o

@@ -12,6 +12,15 @@ header_t *head = NULL, *tail = NULL;
 #define TRUE_SIZE(size) size + sizeof(header_t)
 #define EFFECTIVE_SIZE(effective_size) effective_size - sizeof(header_t)
 
+header_t* get_header_at(size_t i) {
+    header_t* item = head;
+    for (size_t j = 1; j <= i; j++) {
+        item = item->s.next;
+    }
+
+    return item;
+}
+
 void print_header_list() {
     header_t* header = head;
     int i = 0;
@@ -19,8 +28,8 @@ void print_header_list() {
     fg_green();
     printf("(sys) Current state of blocks\n");
     while (header != NULL) {
-        printf("(sys) #%d: size: %d is_free: %s\n", i, (int)header->s.size,
-               header->s.is_free ? "true" : "false");
+        printf("(sys) #%d:@%p size: %d is_free: %s\n", i, (void*)header,
+               (int)header->s.size, header->s.is_free ? "true" : "false");
         header = header->s.next;
         i++;
     }
@@ -105,7 +114,7 @@ static header_t* find_free_block(size_t size) {
         blk = blk->s.next;
         // FIXME: account for when head and next block are free
         // Coalesce adjacent free blocks
-        if (blk && blk->s.next && blk->s.next->s.is_free &&
+        if (blk && blk->s.is_free && blk->s.next && blk->s.next->s.is_free &&
             ((EFFECTIVE_SIZE(blk->s.next->s.size) + blk->s.size) >= size)) {
             header_t* next_blk = blk->s.next;
             blk->s.next = next_blk->s.next;
@@ -115,7 +124,8 @@ static header_t* find_free_block(size_t size) {
             fg_bright_red();
             printf("(sys) Coalescing %p with size %d and %p with size %d into "
                    "a new block with size %d\n",
-                   blk, (int)old_size, next_blk, (int)next_blk->s.size, (int)blk->s.size);
+                   blk, (int)old_size, next_blk, (int)next_blk->s.size,
+                   (int)blk->s.size);
             clear();
             return blk;
         }
