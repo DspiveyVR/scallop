@@ -97,15 +97,6 @@ void compile(void) {
     sprintf(src, "%s/Programming/scallop/src/input.c", home);
     char out[100] = "";
     sprintf(out, "%s/Programming/scallop/build/bin/libinput.so", home);
-    // char libL[100] = "";
-    // sprintf(libL, "-L%s/Programming/scallop/build/bin", home);
-    // char lib[100] = "";
-    // sprintf(lib, "%s/Programming/scallop/build/bin", home);
-
-    // execve(compiler,
-    //        (const char[]){compiler, "-shared", "-fPIC", src, "-o", out, libL,
-    //                       "-libscallop", "-Wl,-rpath", lib, NULL},
-    //        environ);
 
     char* const argv[] = {(char* const)compiler,
                           (char* const)"-shared",
