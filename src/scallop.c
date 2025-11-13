@@ -4,14 +4,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include <valgrind/valgrind.h>
+#include <valgrind/valgrind.h> // Allows valgrind to detect memory leaks caused by scallop.
 
-// Global variables
+// Global linked list of all the memory blocks.
 header_t *head = NULL, *tail = NULL;
 
+// Size of the block including the header.
 #define TRUE_SIZE(size) size + sizeof(header_t)
+// Size of the usable section of the block (i.e. block without header)
 #define EFFECTIVE_SIZE(effective_size) effective_size - sizeof(header_t)
 
+// Effectively allows you to index into the linked list.
 header_t* get_header_at(size_t i) {
     header_t* item = head;
     for (size_t j = 1; j <= i; j++) {
@@ -43,7 +46,8 @@ void* scallop(size_t size) {
     printf("(sys) Called scallop(%d)\n", (int)size);
     clear();
     header_t* new_scallop = NULL;
-    if (head != NULL) {
+    if (head !=
+        NULL) { // Allocates a block and adds it to the end of the linked list.
         fg_bright_red();
         printf("(sys) Searching for free block with size >= %d\n",
                (int)(TRUE_SIZE(size)));
@@ -51,19 +55,25 @@ void* scallop(size_t size) {
         header_t* free_block = find_free_block(size);
         if (free_block) {
             free_block->s.is_free = false;
-            void* addr = (void*)(free_block + 1);
+            void* addr =
+                (void*)(free_block +
+                        1); // The block returned to the user is the
+                            // uninitialized data after the header data.
             VALGRIND_MALLOCLIKE_BLOCK(addr, free_block->s.size, 0, 0);
             return addr;
         }
 
+        // Moves sbrk forward effectively allocating memory to the end of the
+        // heap.
         header_t* new_block = (header_t*)sbrk(TRUE_SIZE(size));
-        if (new_block == ((void*)(-1))) {
+        if (new_block == ((void*)(-1))) { // sbrk error condition.
             fg_bright_red();
             printf("(sys) Failed to allocate %d bytes of memory\n",
                    (int)(TRUE_SIZE(size)));
             clear();
             return NULL;
         }
+        // Initialize block header and place it at the end of the linked list.
         new_block->s.size = TRUE_SIZE(size);
         new_block->s.is_free = false;
         new_block->s.next = NULL;
@@ -73,21 +83,27 @@ void* scallop(size_t size) {
         printf("(sys) Successfully created a new block with size %d @%p\n",
                (int)(TRUE_SIZE(size)), (void*)new_block);
         clear();
-        void* addr = (void*)(new_block + 1);
+        void* addr =
+            (void*)(new_block + 1); // The block returned to the user is the
+                                    // uninitialized data after the header data.
         VALGRIND_MALLOCLIKE_BLOCK(addr, new_block->s.size, 0, 0);
         return addr;
-    } else {
-        head = (header_t*)sbrk(TRUE_SIZE(size));
-        if (!head) {
+    } else { // Allocates the first block.
+        // Moves sbrk forward effectively allocating memory to the end of the
+        // heap.
+        head = (header_t*)sbrk(
+            TRUE_SIZE(size)); // Assign to head since it is the first block.
+        if (head == ((void*)(-1))) { // sbrk error condition.
             fg_bright_red();
             printf("(sys) Failed to allocate first block\n");
             clear();
             return NULL;
         }
+        // Initialize block header and place it at the end of the linked list.
         head->s.is_free = false;
         head->s.size = TRUE_SIZE(size);
         head->s.next = NULL;
-        tail = head;
+        tail = head; // The first block is also the last initially.
         new_scallop = head;
 
         fg_bright_red();
@@ -95,15 +111,18 @@ void* scallop(size_t size) {
                (int)(TRUE_SIZE(size)), (void*)new_scallop);
         clear();
 
-        void* addr = (void*)(new_scallop + 1);
+        void* addr = (void*)(new_scallop +
+                             1); // The block returned to the user is the
+                                 // uninitialized data after the header data.
         VALGRIND_MALLOCLIKE_BLOCK(addr, new_scallop->s.size, 0, 0);
         return addr;
     }
 }
 
 static header_t* find_free_block(size_t size) {
-    int free_block_index = 0; // For diagnostic purposes
+    int free_block_index = 0; // For diagnostic purposes.
     header_t* blk = head;
+    // The block must be free and have a size >= the desired size.
     while ((!blk->s.is_free || (EFFECTIVE_SIZE(blk->s.size) < size))) {
         if (!blk->s.next) {
             fg_bright_red();
@@ -113,11 +132,15 @@ static header_t* find_free_block(size_t size) {
         }
         blk = blk->s.next;
         // FIXME: account for when head and next block are free
-        // Coalesce adjacent free blocks
+        // Coalesce adjacent free blocks.
         if (blk && blk->s.is_free && blk->s.next && blk->s.next->s.is_free &&
-            ((EFFECTIVE_SIZE(blk->s.next->s.size) + blk->s.size) >= size)) {
+            ((EFFECTIVE_SIZE(blk->s.next->s.size) + 
+                blk->s.size /* This block is essentially being destroyed so the header space is actually usable*/) >= size)) {
             header_t* next_blk = blk->s.next;
-            blk->s.next = next_blk->s.next;
+            // Link the first block to two blocks forward to effectively forget the boundaries of the second block.
+            // Since these blocks are contiguous, the user can now safely access memory outside the bounds of the first block
+            // since they have been extended by the size of the second.
+            blk->s.next = next_blk->s.next;  
             blk->s.is_free = false;
             unsigned int old_size = blk->s.size;
             blk->s.size = blk->s.size + next_blk->s.size;
@@ -145,14 +168,17 @@ void three(void* ptr) {
     fg_bright_red();
     printf("(sys) Called three(%p)\n", ptr);
     clear();
-    header_t* header = ((header_t*)ptr) - 1;
-    if (header == tail) {
+    header_t* header = ((header_t*)ptr) - 1; // The header is always 1 sizeof(header_t) behind the start of the usable block.
+
+    // If the block being freed is the last in the list then the memory is actually returned to the OS 
+    // instead of simply marking it as free.
+    if (header == tail) { 
         fg_bright_red();
         printf("(sys) Block@%p == tail\n", (void*)header);
         clear();
         header_t* prev_header = head;
         bool is_head = header == head;
-        if (!is_head) {
+        if (!is_head) { // Set the tail to the previous block.
             while (prev_header->s.next != header) {
                 prev_header = prev_header->s.next;
             }
@@ -161,17 +187,19 @@ void three(void* ptr) {
         }
 
         int blk_size = header->s.size;
-        if (sbrk(-header->s.size) != (void*)(-1)) {
+        if (sbrk(-header->s.size) != (void*)(-1)) { // Return the memory to the OS by chopping it off the end of the heap.
             fg_bright_red();
             printf("(sys) Successfully freed %d bytes of memory from %s%p\n",
                    (int)blk_size, is_head ? "header@" : "", (void*)header);
             clear();
-            if (is_head) {
+            if (is_head) { // Return to the initial state.
                 head = NULL;
                 tail = NULL;
             } else if (prev_header ==
                        head) { // Free the head's memory in this case or else
                                // this memory never actually gets freed
+
+                               // i straight up forgot why i put this here  💀
                 int prev_blk_size = prev_header->s.size;
                 if (sbrk(-prev_header->s.size) != (void*)(-1)) {
                     fg_bright_red();

@@ -17,7 +17,10 @@ void run(void) {
     strcpy(heap, strs[i]);
     printf("(test output) %s\n", heap);
     // printf("(test output) %s\n", (char*)(get_header_at(3) + 1));
-    print_header_list();
+    print_header_list(); 
+
+    three(get_header_at(1));
+
 
     return;
 }
